@@ -1,0 +1,77 @@
+[package]
+name = "knowledge"
+namespace = "knowledge"
+version = "0.3.0"
+description = "Pointer-only workspace knowledge graph with a compact token-lean contract, report mode, calibrated closeness, deterministic labels, typed edges and incremental freshness."
+prompt = """
+### tools.knowledge
+Namespace: tools.knowledge
+Available tools: status, search, resolve_many, node, outline, refresh
+
+Purpose:
+  Pointer-only workspace knowledge graph and index: find code targets,
+  symbols, one-hop edges and hierarchy without returning file bodies.
+
+When to use / when not to use:
+  Use search first for code questions and bug/crash reports; resolve_many for
+  exact symbol batches; node for one-hop graph context; outline for directory
+  orientation; status to check freshness; refresh after edits. Do not use for
+  file contents, edits or shell commands.
+
+How to use:
+  search(aspects=..., scope=..., kinds=..., labels=..., limit=5,
+  budget_tokens=..., detail=False, report=...) returns compact pointer targets
+  with closeness, confidence, suggested_action and top-level answers/guidance.
+  report=... strips noise and prioritizes mentioned source paths.
+  resolve_many(symbols=[...], limit_per=1) resolves exact symbols with
+  duplicate-name disambiguation. node(target_id, depth=0, budget_tokens=600,
+  detail=False) returns one-hop links (called_by/calls/type_ref/macro_ref/
+  ops_table/includes) and bounded labels/children. outline(target=None,
+  depth=2, budget_tokens=1200) lists bounded child pointers. status(scope=None)
+  reports coverage, freshness, kinds, edges and revision. refresh(scope=None,
+  paths=None) incrementally reindexes content-hash changes.
+
+Good practices:
+- Start with search or outline, then inspect a target with node only if needed.
+- Use report= for bug reports and read answers/guidance before further calls.
+- Refresh after edits when freshness matters.
+
+Bad practices:
+- Do not call node or bash to verify pointers when answers/guidance says answer now.
+- Do not use resolve_many for ranked search; use search/report.
+- Do not call refresh on every search.
+
+Limits and refusals:
+  Results are pointer-only and never include file bodies. Invalid arguments,
+  missing index or schema mismatch raise ValueError; status reports absent or
+  stale indexes. Budgets bound output; detail=True returns full metadata.
+"""
+
+[tools.status]
+entry = "knowledge:status"
+description = "Report index coverage, freshness, kinds, graph edge counts and schema revision. Use to verify the index is built and fresh; do not call repeatedly."
+
+[tools.search]
+entry = "knowledge:search"
+description = "Find pointer targets for query aspects or a bug/crash report (report=... strips noise and prioritizes mentioned source paths). Default output is compact (~300-600 tokens, budget 700): target pointer, match.kind, closeness 0-1, confidence, suggested_action and top-level answers/guidance naming every answer target. detail=True returns full metadata; pointer-only, never file bodies. Prefer over bash grep; when answers/guidance says answer now, emit the final answer block without bash or node verification."
+
+[tools.resolve_many]
+entry = "knowledge:resolve_many"
+description = "Resolve exact symbol names to compact pointer targets in one call with duplicate-name disambiguation. Use for call-chain or batch lookups; does not rank relevance (use search/report for bug reports); unmatched names are explicit. Do not verify resolved pointers with bash."
+
+[tools.node]
+entry = "knowledge:node"
+description = "Read one target's compact one-hop graph links (called_by/calls/type_ref/macro_ref/ops_table/includes) and bounded labels/children; detail=True returns full link objects and metadata. Use after search for graph context, not for caller tasks whose search already returned answers; never returns file bodies."
+
+[tools.outline]
+entry = "knowledge:outline"
+description = "List bounded INDEX/directory/file child pointers for orientation. Use for workspace/module architecture discovery; not for symbol lookup."
+
+[tools.refresh]
+entry = "knowledge:refresh"
+description = "Run an incremental content-hash refresh of the knowledge index and graph edges. Use after editing files or creating a new index; not needed on every search."
+
+[permissions]
+filesystem = ["read:.", "write:.automata/knowledge"]
+network = false
+subprocess = false
