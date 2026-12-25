@@ -4,8 +4,8 @@ namespace = "knowledge"
 version = "0.3.0"
 description = "Pointer-only workspace knowledge graph with a compact token-lean contract, report mode, calibrated closeness, deterministic labels, typed edges and incremental freshness."
 prompt = """
-### tools.knowledge
-Namespace: tools.knowledge
+### automata.knowledge
+Namespace: automata.knowledge
 Available tools: status, search, resolve_many, node, outline, refresh
 
 Purpose:
