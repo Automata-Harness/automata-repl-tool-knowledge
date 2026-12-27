@@ -1,0 +1,100 @@
+[package]
+name = "knowledge"
+namespace = "knowledge"
+version = "0.3.0"
+description = "Pointer-only workspace knowledge graph with a compact token-lean contract, report mode, calibrated closeness, deterministic labels, typed edges and incremental freshness."
+gitignore = [".automata/knowledge"]
+prompt = """
+### automata.knowledge
+Namespace: automata.knowledge
+Available tools: status, search, resolve_many, node, outline, refresh, affected_tests
+
+Purpose:
+  Pointer-only workspace knowledge graph and index: find code targets,
+  symbols, one-hop edges and hierarchy without returning file bodies.
+
+When to use / when not to use:
+  Use search first for code questions and bug/crash reports; resolve_many for
+  exact symbol batches; node for one-hop graph context; outline for directory
+  orientation; status for index health. Every tool call checks freshness and
+  incrementally rebuilds dirty files automatically; refresh forces a scan. Do
+  not use for file contents, edits or shell commands.
+
+How to use:
+  search(aspects=..., scope=..., kinds=..., labels=..., limit=5,
+  budget_tokens=..., detail=False, report=...) returns compact pointer targets
+  with closeness, confidence, suggested_action and top-level answers/guidance.
+  report=... strips noise and prioritizes mentioned source paths.
+  resolve_many(symbols=[...], limit_per=1) resolves exact symbols with
+  duplicate-name disambiguation. node(target_id, depth=0, budget_tokens=600,
+  detail=False) returns one-hop links (called_by/calls/type_ref/macro_ref/
+  ops_table/includes) and bounded labels/children. outline(target=None,
+  depth=2, budget_tokens=1200) lists bounded child pointers. status(scope=None)
+  reports coverage, freshness, kinds, edges and revision. refresh(scope=None,
+  paths=None) incrementally reindexes content-hash changes.
+  affected_tests(changes=[...], diff=None, paths=None, depth=3, max_tests=500,
+  explain=False) accepts structured changes from automata.git.changes, unified diff text
+  or coarse workspace paths; returns changed_symbols, direct, transitive,
+  changed_tests, added_tests, unattributed, unknown, fallback and envelope.
+  Always run changed/added/unattributed tests and run the full suite when
+  fallback.full_suite is true; it is a subset for iteration, never the gate.
+
+Good practices:
+- Start with search or outline, then inspect a target with node only if needed.
+- Use report= for bug reports and read answers/guidance before further calls.
+- Rely on automatic incremental refresh; call refresh only to inspect counts
+  or force a scan after a bulk change.
+- Use affected_tests after automata.git.changes to target a test run; pass changes or
+  diff, read fallback and unknown, and keep the full suite at the merge gate.
+- Use explain=True only when tracing which intermediate symbols were affected.
+
+Bad practices:
+- Do not call node or bash to verify pointers when answers/guidance says answer now.
+- Do not use resolve_many for ranked search; use search/report.
+- Do not call refresh before every search; query tools refresh automatically.
+
+Limits and refusals:
+  Results are pointer-only and never include file bodies. Invalid arguments,
+  missing index or schema mismatch raise ValueError; status reports absent or
+  stale indexes. Budgets bound output; detail=True returns full metadata.
+  affected_tests requires exactly one of changes, diff or paths; depth is
+  clamped to 1..8; max_tests 1..10000 caps attributed rows with a named cut.
+  Call edges are extracted only for Python and C: other languages, deleted or
+  renamed paths without a base snapshot, binary/config/data/unindexed paths
+  set fallback.full_suite with named reasons. Changed, added and unattributed
+  tests are always included.
+"""
+
+[tools.status]
+entry = "knowledge:status"
+description = "Report index coverage, freshness, kinds, graph edge counts and schema revision. Use to verify the index is built and fresh; do not call repeatedly."
+
+[tools.search]
+entry = "knowledge:search"
+deny_bash = [["rg"], ["grep"]]
+description = "Find pointer targets for query aspects or a bug/crash report (report=... strips noise and prioritizes mentioned source paths). Default output is compact (~300-600 tokens, budget 700): target pointer, match.kind, closeness 0-1, confidence, suggested_action and top-level answers/guidance naming every answer target. detail=True returns full metadata; pointer-only, never file bodies. Prefer over bash grep; when answers/guidance says answer now, emit the final answer block without bash or node verification."
+
+[tools.resolve_many]
+entry = "knowledge:resolve_many"
+description = "Resolve exact symbol names to compact pointer targets in one call with duplicate-name disambiguation. Use for call-chain or batch lookups; does not rank relevance (use search/report for bug reports); unmatched names are explicit. Do not verify resolved pointers with bash."
+
+[tools.node]
+entry = "knowledge:node"
+description = "Read one target's compact one-hop graph links (called_by/calls/type_ref/macro_ref/ops_table/includes) and bounded labels/children; detail=True returns full link objects and metadata. Use after search for graph context, not for caller tasks whose search already returned answers; never returns file bodies."
+
+[tools.outline]
+entry = "knowledge:outline"
+description = "List bounded INDEX/directory/file child pointers for orientation. Use for workspace/module architecture discovery; not for symbol lookup."
+
+[tools.refresh]
+entry = "knowledge:refresh"
+description = "Incrementally refresh the knowledge index and graph edges by size/mtime and content hash. Query tools already refresh automatically; use this to report counts or force a scan."
+
+[tools.affected_tests]
+entry = "knowledge:affected_tests"
+description = "Return tests likely affected by a diff: mapped changed symbols, bounded reverse call-graph tests, changed/added/unattributed always-run tests, named blind spots and full-suite fallback. It is a subset for iteration; the merge gate runs the full suite."
+
+[permissions]
+filesystem = ["read:.", "write:.automata/knowledge"]
+network = false
+subprocess = false
