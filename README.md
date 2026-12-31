@@ -1,6 +1,6 @@
-# automata-repl-tool-knowledge
+# replen-tool-knowledge
 
-Python REPL-Tool providing the `automata.knowledge` namespace for a pointer-only workspace knowledge graph and index with incremental freshness.
+Python REPL-Tool providing the `replen.knowledge` namespace for a pointer-only workspace knowledge graph and index with incremental freshness.
 
 ## Status
 
@@ -24,38 +24,38 @@ bash scripts/ci/gates.sh
 
 | File                   | Contents                                                                                                        |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `tool.toml`            | Manifest for package `knowledge`, namespace `automata.knowledge`, tool declarations, prompt and permissions     |
+| `tool.toml`            | Manifest for package `knowledge`, namespace `replen.knowledge`, tool declarations, prompt and permissions       |
 | `knowledge.py`         | SQLite index, extraction, incremental refresh, search, resolution, graph navigation and affected-test selection |
 | `tests/`               | Manifest, extraction, incremental freshness and affected-test behavior tests                                    |
 | `requirements-dev.txt` | Pinned `ruff` and `ty` versions used by the gate                                                                |
 
-The index lives under `.automata/knowledge` and is read/write confined to `read:.` and `write:.automata/knowledge`, with `network = false` and `subprocess = false`. Tools return pointer targets and never return file bodies. The namespace exposes `status`, `search`, `resolve_many`, `node`, `outline`, `refresh` and `affected_tests`.
+The index lives under `.replen/knowledge` and is read/write confined to `read:.` and `write:.replen/knowledge`, with `network = false` and `subprocess = false`. Tools return pointer targets and never return file bodies. The namespace exposes `status`, `search`, `resolve_many`, `node`, `outline`, `refresh` and `affected_tests`.
 
 ## Quickstart
 
 Install the package into a workspace tool layer and validate it:
 
 ```sh
-mkdir -p .automata/tools/knowledge
-cp tool.toml knowledge.py .automata/tools/knowledge/
-automata extensions tools validate --root .
+mkdir -p .replen/tools/knowledge
+cp tool.toml knowledge.py .replen/tools/knowledge/
+replen extensions tools validate --root .
 ```
 
 In a Python terminal, query the index:
 
 ```python
-automata.knowledge.search(aspects=["tool manifest loader"])
-automata.knowledge.outline(target="crates/automata-repl-tools")
+replen.knowledge.search(aspects=["tool manifest loader"])
+replen.knowledge.outline(target="crates/replen-repl-tools")
 ```
 
 ## Affected tests
 
-`knowledge.affected_tests(changes=..., diff=..., paths=..., depth=3, max_tests=500, explain=False)` selects tests that can reach symbols changed by a diff. Pass structured changes from `automata.git.changes`, unified diff text, or coarse workspace paths. The answer includes `changed_symbols`, `direct` and `transitive` tests (hops and confidence), `changed_tests`, `added_tests`, `unattributed`, named `unknown` blind spots, `fallback`, and an envelope with the claim: "A subset for iteration; the merge gate runs the full suite." Changed, added and unattributed tests are always included. Deleted or renamed paths without a base snapshot, binary/config/data/unindexed paths, and languages without call extraction set `fallback.full_suite` with named reasons; run the full suite then. Call coverage is currently Python and C; other indexed languages stay explicit blind spots. The tool is read-only and never runs git or subprocesses.
+`knowledge.affected_tests(changes=..., diff=..., paths=..., depth=3, max_tests=500, explain=False)` selects tests that can reach symbols changed by a diff. Pass structured changes from `replen.git.changes`, unified diff text, or coarse workspace paths. The answer includes `changed_symbols`, `direct` and `transitive` tests (hops and confidence), `changed_tests`, `added_tests`, `unattributed`, named `unknown` blind spots, `fallback`, and an envelope with the claim: "A subset for iteration; the merge gate runs the full suite." Changed, added and unattributed tests are always included. Deleted or renamed paths without a base snapshot, binary/config/data/unindexed paths, and languages without call extraction set `fallback.full_suite` with named reasons; run the full suite then. Call coverage is currently Python and C; other indexed languages stay explicit blind spots. The tool is read-only and never runs git or subprocesses.
 
 ## Documentation
 
 - Manifest and tool contracts: [tool.toml](tool.toml), [knowledge.py](knowledge.py)
-- Umbrella docs: [extensions](../automata/docs/extensions.md), [repl terminals](../automata/docs/repl-terminals.md), [install](../automata/docs/install.md), [configuration](../automata/docs/configuration.md)
+- Umbrella docs: [extensions](../replen/docs/extensions.md), [repl terminals](../replen/docs/repl-terminals.md), [install](../replen/docs/install.md), [configuration](../replen/docs/configuration.md)
 
 ## Contributing
 
