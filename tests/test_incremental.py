@@ -17,9 +17,9 @@ import knowledge  # noqa: E402
 class IncrementalRefreshTests(unittest.TestCase):
     def setUp(self) -> None:
         self._cwd = os.getcwd()
-        self._old_root = os.environ.pop("AUTOMATA_WORKSPACE_ROOT", None)
+        self._old_root = os.environ.pop("REPLEN_WORKSPACE_ROOT", None)
         self._tmp = tempfile.TemporaryDirectory(
-            prefix="automata-knowledge-incremental-", dir="/tmp/opencode"
+            prefix="replen-knowledge-incremental-", dir="/tmp/opencode"
         )
         self.workspace = Path(self._tmp.name)
         self._write(
@@ -33,9 +33,9 @@ class IncrementalRefreshTests(unittest.TestCase):
     def tearDown(self) -> None:
         os.chdir(self._cwd)
         if self._old_root is not None:
-            os.environ["AUTOMATA_WORKSPACE_ROOT"] = self._old_root
+            os.environ["REPLEN_WORKSPACE_ROOT"] = self._old_root
         else:
-            os.environ.pop("AUTOMATA_WORKSPACE_ROOT", None)
+            os.environ.pop("REPLEN_WORKSPACE_ROOT", None)
         self._tmp.cleanup()
 
     def _write(self, files: dict[str, str]) -> None:
@@ -98,7 +98,7 @@ class IncrementalRefreshTests(unittest.TestCase):
         self.assertEqual(refreshed["removed_files"], 0)
 
     def test_config_change_is_detected_without_manual_refresh(self) -> None:
-        config = self.workspace / ".automata" / "knowledge" / "config.toml"
+        config = self.workspace / ".replen" / "knowledge" / "config.toml"
         config.parent.mkdir(parents=True, exist_ok=True)
         config.write_text(
             '[[target]]\nsource = "inline:note"\nbrief = "zephyr guide"\ntext = "zephyr guide text"\n',

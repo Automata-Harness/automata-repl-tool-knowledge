@@ -25,9 +25,9 @@ from typing import Any
 
 SCHEMA_VERSION = 1
 INDEX_VERSION = 18
-INDEX_DIR = Path(".automata") / "knowledge"
+INDEX_DIR = Path(".replen") / "knowledge"
 INDEX_NAME = "index.sqlite"
-CONFIG_PATH = Path(".automata") / "knowledge" / "config.toml"
+CONFIG_PATH = Path(".replen") / "knowledge" / "config.toml"
 MAX_FILE_BYTES = 512_000
 MAX_SHORT_TEXT = 512
 MAX_TOKENS_PER_TARGET = 400
@@ -36,7 +36,7 @@ _FINGERPRINT_CACHE: dict[str, tuple[float, str]] = {}
 
 SKIP_DIRS = {
     ".git",
-    ".automata",
+    ".replen",
     ".ai",
     ".opencode",
     ".ruff_cache",
@@ -211,7 +211,7 @@ SYNONYMS: dict[str, list[str]] = {
 }
 LABEL_SKIP = {
     "crates",
-    "automata",
+    "replen",
     "src",
     "lib",
     "rs",
@@ -285,7 +285,7 @@ def _now() -> str:
 
 
 def _root() -> Path:
-    env = os.environ.get("AUTOMATA_WORKSPACE_ROOT")
+    env = os.environ.get("REPLEN_WORKSPACE_ROOT")
     return Path(env).resolve() if env else Path.cwd().resolve()
 
 
