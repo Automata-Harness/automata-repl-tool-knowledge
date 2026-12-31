@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -21,7 +22,10 @@ from collections import deque
 from datetime import UTC, datetime
 from fnmatch import fnmatch
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 SCHEMA_VERSION = 1
 INDEX_VERSION = 18
@@ -286,7 +290,7 @@ def _now() -> str:
 
 def _root() -> Path:
     env = os.environ.get("REPLEN_WORKSPACE_ROOT")
-    return Path(env).resolve() if env else Path.cwd().resolve()
+    return Path(env).resolve() if bool(env) else Path.cwd().resolve()
 
 
 def _db_path(root: Path | None = None) -> Path:
@@ -303,9 +307,11 @@ def _tokens(text: str, limit: int = 80) -> list[str]:
     out: list[str] = []
     for word in re.findall(r"[A-Za-z_][A-Za-z0-9_]*|[0-9]+", text):
         split = _split_identifier(word)
-        for token in split or [word.lower()]:
-            if token not in STOPWORDS and len(token) > 1:
-                out.append(token)
+        out.extend(
+            token
+            for token in (split or [word.lower()])
+            if token not in STOPWORDS and len(token) > 1
+        )
     # de-duplicate, preserve bounded order
     seen: set[str] = set()
     unique: list[str] = []
@@ -459,14 +465,10 @@ def _doc_comment_before(lines: list[str], start: int) -> str:
     idx = start - 1
     while idx >= 0:
         raw = lines[idx].strip()
-        if raw.startswith("#[") or raw.startswith("@") or raw.startswith("#!"):
+        if raw.startswith(("#[", "@", "#!")):
             idx -= 1
             continue
-        if (
-            raw.startswith("///")
-            or raw.startswith("//!")
-            or (raw.startswith("#") and not raw.startswith("#["))
-        ):
+        if raw.startswith(("///", "//!", "#")) and not raw.startswith("#["):
             collected.append(raw.lstrip("/#! ").strip())
             idx -= 1
         elif raw == "" and collected:
@@ -895,7 +897,7 @@ def _python_calls(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[str]:
             return
         if isinstance(current, ast.Call):
             name = _python_call_name(current)
-            if name and name not in seen:
+            if bool(name) and name not in seen:
                 seen.add(name)
                 names.append(name)
         for child in ast.iter_child_nodes(current):
@@ -1098,7 +1100,7 @@ def _row(
         if labels is not None
         else _labels_for(rel, name, brief, str((extra or {}).get("symbol_kind", kind)))
     )
-    if context_labels:
+    if bool(context_labels):
         for token in context_labels:
             if (
                 token
@@ -1180,7 +1182,7 @@ def _iter_candidate_paths(root: Path) -> dict[str, Path]:
     return out
 
 
-def _iter_indexable_entries(root: Path):
+def _iter_indexable_entries(root: Path) -> Iterator[os.DirEntry[str]]:
     """Walk the indexable tree cheaply without reading file bodies."""
     excludes = _index_excludes(root)
     stack = [root]
@@ -1411,7 +1413,7 @@ def _insert_row(conn: sqlite3.Connection, row: dict[str, Any], layer: int = 0) -
         ),
     )
     conn.execute("DELETE FROM target_calls WHERE caller_id = ?", (str(row["id"]),))
-    callees = extra.get("calls") if isinstance(extra, dict) else None
+    callees = extra.get("calls")
     if isinstance(callees, list) and callees:
         conn.executemany(
             "INSERT OR REPLACE INTO target_calls(caller_id, callee_name, path, caller_name, caller_line) VALUES(?,?,?,?,?)",
@@ -1436,7 +1438,7 @@ def _insert_row(conn: sqlite3.Connection, row: dict[str, Any], layer: int = 0) -
         ("ops_table", "ops_targets", 1.0),
         ("includes", "includes", 0.6),
     ):
-        values = extra.get(key) if isinstance(extra, dict) else None
+        values = extra.get(key)
         if not isinstance(values, list):
             continue
         for value in values[:100]:
@@ -1604,11 +1606,7 @@ def _apply_config(conn: sqlite3.Connection, root: Path) -> int:
             _insert_short_text(conn, root, item, index)
             applied += 1
             continue
-        if (
-            source.startswith("url:")
-            or source.startswith("http://")
-            or source.startswith("https://")
-        ):
+        if source.startswith(("url:", "http://", "https://")):
             _insert_external(conn, item, index)
             applied += 1
             continue
@@ -1921,7 +1919,7 @@ def refresh(scope: Any = None, paths: list[str] | None = None) -> dict[str, Any]
         }
         selected = (
             set(current)
-            if not paths
+            if not bool(paths)
             else {str(p).lstrip("./") for p in paths if str(p).lstrip("./") in current}
         )
         config_hash = _config_fingerprint(root)
@@ -1976,7 +1974,7 @@ def refresh(scope: Any = None, paths: list[str] | None = None) -> dict[str, Any]
             )
             kept.add(rel)
             updated.append(rel)
-        if not paths:
+        if not bool(paths):
             for rel in sorted(set(existing) - kept):
                 _delete_targets(conn, "path = ?", (rel,))
                 conn.execute("DELETE FROM files WHERE path = ?", (rel,))
@@ -2042,16 +2040,16 @@ def _aspects(value: Any) -> list[str]:
     out: list[str] = []
     for item in items:
         for piece in re.split(r"[\n;]+|(?<=[.!?])\s+", item):
-            piece = piece.strip()
-            if piece:
-                out.append(piece)
+            cleaned = piece.strip()
+            if cleaned:
+                out.append(cleaned)
     return out[:8]
 
 
 _REPORT_CPU_KEYS = re.compile(
     r"^\s*(processor|vendor_id|cpu family|model|model name|stepping|cpu MHz|cache size|physical id|"
     r"siblings|fdiv_bug|hlt_bug|f00f_bug|coma_bug|fpu|fpu_exception|cpuid level|wp|flags|bogomips)\s*:",
-    re.I,
+    re.IGNORECASE,
 )
 _REPORT_SKIP_PREFIXES = (
     "lspci",
@@ -2124,7 +2122,7 @@ def _clean_report(text: str) -> str:
             in_cpu_flags = False
             continue
         if _REPORT_CPU_KEYS.match(line):
-            in_cpu_flags = bool(re.match(r"^\s*flags\s*:", line, re.I))
+            in_cpu_flags = bool(re.match(r"^\s*flags\s*:", line, re.IGNORECASE))
             continue
         if in_cpu_flags:
             if _is_cpu_flag_continuation(line):
@@ -2280,7 +2278,7 @@ def _query_terms(query_text: str) -> tuple[list[tuple[str, list[str], float]], f
     # Join adjacent query words: "tx power" matches the kernel identifier
     # `txpower` and "rx ring" matches `rxring`; splitting only goes the other
     # direction, so a natural-language report needs this compound variant.
-    for left, right in zip(base_terms, base_terms[1:], strict=False):
+    for left, right in itertools.pairwise(base_terms):
         pair = left + right
         if len(pair) > 4 and pair not in seen and pair not in STOPWORDS:
             seen.add(pair)
@@ -2297,7 +2295,7 @@ def _candidate_rows(
     terms: list[str] = []
     seen: set[str] = set()
     for base, variants, _weight in q_terms:
-        for term in [base] + variants:
+        for term in [base, *variants]:
             if len(term) > 1 and term not in seen:
                 seen.add(term)
                 terms.append(term)
@@ -2313,7 +2311,9 @@ def _candidate_rows(
             )
         ]
     except sqlite3.OperationalError:
-        return conn.execute("SELECT * FROM targets").fetchall()
+        return cast(
+            "list[sqlite3.Row]", conn.execute("SELECT * FROM targets").fetchall()
+        )
     seen_ids = set(ids)
     # exact-name and tiny configured/external target sets must never be
     # crowded out of the candidate window by huge corpora of common terms.
@@ -2367,7 +2367,7 @@ def _candidate_rows(
 
 _CALLER_MARKER = re.compile(
     r"\b(callers?|called\s+by|who\s+calls|(?:which|what)\s+(?:functions?|methods?|symbols?)?\s*(?:directly\s+)?calls?|directly\s+calls?|references?\s+(?:to\s+)?|refs?\s+(?:of|to)?)\b",
-    re.I,
+    re.IGNORECASE,
 )
 _CALLER_NOISE = {
     "callers",
@@ -2482,12 +2482,12 @@ def _doc_for_row(row: sqlite3.Row, forced: bool = False) -> dict[str, Any]:
         ),
         "is_global": '"symbol_kind": "global"' in extra_text,
         "is_project_index": '"project":' in extra_text,
-        "config_aliases": set(
+        "config_aliases": {
             str(item).lower()
             for item in (
                 extra.get("config_aliases", []) if isinstance(extra, dict) else []
             )
-        ),
+        },
         "extra": extra if isinstance(extra, dict) else {},
         "forced": forced,
     }
@@ -2661,7 +2661,7 @@ def _confidence(closeness: float, match_kind: str, gap: float) -> tuple[str, str
         return "high", "answer"
     # A keyword/identifier mention is evidence to inspect, not an answer: a
     # report can name a helper symbol that is not the root cause.
-    if match_kind not in {"identifier_mentioned"} and closeness >= 0.95 and gap >= 0.05:
+    if match_kind != "identifier_mentioned" and closeness >= 0.95 and gap >= 0.05:
         return "high", "answer"
     if closeness >= 0.70:
         return "medium", "inspect_top"
@@ -2712,10 +2712,10 @@ def _search_layer(
         kind = str(row["kind"])
         if context_only and kind != "index":
             continue
-        if kinds and kind not in kinds:
+        if bool(kinds) and kind not in kinds:
             continue
         labels = _json_or(row["labels"], [])
-        if labels_filter and not set(labels_filter).issubset(set(labels)):
+        if bool(labels_filter) and not set(labels_filter).issubset(set(labels)):
             continue
         docs.append(_doc_for_row(row, str(row["id"]) in forced_ids))
     if not docs:
@@ -2980,13 +2980,14 @@ def _search_layer(
         for fused, doc, scores in scored:
             rid = str(doc["row"]["id"])
             act = float(activation.get(rid, 0.0))
-            if act > 0.0 and (rid not in seed_ids or via.get(rid)):
+            fused_score = fused
+            if act > 0.0 and (rid not in seed_ids or bool(via.get(rid))):
                 scores["graph"] = round(act, 4)
-                fused = fused + 10.0 * act
-                scores["fused"] = round(fused, 4)
-                if via.get(rid):
+                fused_score = fused + 10.0 * act
+                scores["fused"] = round(fused_score, 4)
+                if bool(via.get(rid)):
                     scores["via"] = via[rid][:3]
-            graph_items.append((fused, doc, scores))
+            graph_items.append((fused_score, doc, scores))
         for nid, act in activation.items():
             if nid in existing_ids:
                 continue
@@ -2996,10 +2997,10 @@ def _search_layer(
             kind = str(row["kind"])
             if context_only and kind != "index":
                 continue
-            if kinds and kind not in kinds:
+            if bool(kinds) and kind not in kinds:
                 continue
             labels = _json_or(row["labels"], [])
-            if labels_filter and not set(labels_filter).issubset(set(labels)):
+            if bool(labels_filter) and not set(labels_filter).issubset(set(labels)):
                 continue
             doc = _doc_for_row(row, False)
             graph_score = 10.0 * float(act)
@@ -3012,7 +3013,7 @@ def _search_layer(
                 "graph": round(float(act), 4),
                 "fused": round(graph_score, 4),
             }
-            if via.get(nid):
+            if bool(via.get(nid)):
                 scores["via"] = via[nid][:3]
             graph_items.append((graph_score, doc, scores))
         scored = graph_items
@@ -3070,18 +3071,22 @@ def search(
       inspect only the top 2-3 pointers once; refine_query -> reformulate;
       abstain -> report abstention.
 
-    PARAMETERS
+    Args:
       aspects: string or list of query aspects/identifiers (max 8 clauses; use
         exact symbol names for lookup and a caller question for callers).
       report: optional raw bug/crash report text; noise is stripped and title,
         symptom, stack and path mentions are searched (path mentions get a
         report-mode ranking preference). Use with a crash/bug localization task.
       kinds: optional target kinds (symbol, file, range, directory, index,
-        short_text, external). labels: optional required labels.
+        short_text, external).
+      labels: optional required labels.
       scope: current (default) or parent INDEX selectors (parents, parent@N).
-      limit: result cap (default 5). budget_tokens: compact result budget
-        (default 700 when detail=False, 2000 when detail=True); results[0] is
-        always emitted.
+      limit: result cap (default 5).
+      budget_tokens: compact result budget (default 700 when detail=False,
+        2000 when detail=True); results[0] is always emitted.
+      detail: include full target, match, score, provenance and freshness
+        fields instead of the compact answer-oriented shape.
+
     """
     items = _aspects(aspects)
     report_paths: set[str] = set()
@@ -3172,8 +3177,8 @@ def search(
             return (
                 0 if hit["unit"] == "self" else 1,
                 path_rank,
-                -hit["closeness"],
-                -hit["score"],
+                -float(hit["closeness"]),
+                -float(hit["score"]),
                 str(row["id"]),
             )
 
@@ -3259,7 +3264,7 @@ def search(
                     (r for r in results if r.get("match", {}).get("aspect") == aspect),
                     None,
                 )
-                if not found:
+                if not bool(found):
                     aspect_results[aspect] = None
                     continue
                 if detail:
@@ -3472,7 +3477,10 @@ def resolve_many(symbols: Any = None, limit_per: int = 1) -> dict[str, Any]:
 
 
 def _row_by_id(conn: sqlite3.Connection, target_id: str) -> sqlite3.Row | None:
-    return conn.execute("SELECT * FROM targets WHERE id = ?", (target_id,)).fetchone()
+    return cast(
+        "sqlite3.Row | None",
+        conn.execute("SELECT * FROM targets WHERE id = ?", (target_id,)).fetchone(),
+    )
 
 
 def _link_refs(
@@ -3512,15 +3520,15 @@ def _call_link_refs(
         "WHERE c.callee_name = ? COLLATE NOCASE ORDER BY t.path, t.start_line LIMIT ?",
         (name, limit),
     ).fetchall()
-    for caller in callers:
-        out.append(
-            {
-                "kind": "called_by",
-                "provenance": "indexer",
-                "confidence": 1.0,
-                "target": _target_ref(caller),
-            }
-        )
+    out.extend(
+        {
+            "kind": "called_by",
+            "provenance": "indexer",
+            "confidence": 1.0,
+            "target": _target_ref(caller),
+        }
+        for caller in callers
+    )
     extra = _json_or(row["extra"], {})
     calls = extra.get("calls") if isinstance(extra, dict) else None
     if isinstance(calls, list):
@@ -3595,19 +3603,20 @@ def _graph_edge_refs(
                     "name": dst_name,
                 }
             )
-    for erow in conn.execute(
+    edge_rows = conn.execute(
         "SELECT e.kind, e.confidence, t.* FROM target_edges e JOIN targets t ON t.id = e.src_id "
         "WHERE e.dst_name = ? COLLATE NOCASE AND e.kind != 'calls' ORDER BY e.confidence DESC LIMIT ?",
         (name, limit),
-    ).fetchall():
-        out.append(
-            {
-                "kind": str(erow["kind"]) + "_of",
-                "provenance": "indexer",
-                "confidence": float(erow["confidence"] or 1.0),
-                "target": _target_ref(erow),
-            }
-        )
+    ).fetchall()
+    out.extend(
+        {
+            "kind": str(erow["kind"]) + "_of",
+            "provenance": "indexer",
+            "confidence": float(erow["confidence"] or 1.0),
+            "target": _target_ref(erow),
+        }
+        for erow in edge_rows
+    )
     return out
 
 
@@ -3660,7 +3669,10 @@ def _find_any_layer(
 
 
 def node(
-    target_id: str, depth: int = 0, budget_tokens: int = 600, detail: bool = False
+    target_id: str,
+    depth: int = 0,
+    budget_tokens: int | None = 600,
+    detail: bool = False,
 ) -> dict[str, Any]:
     """Return target metadata, brief, labels and graph links (no file bodies).
 
@@ -3805,7 +3817,7 @@ def outline(
     """
     root = _root()
     requested = target or "index:workspace"
-    if requested not in {"index:workspace"} and not requested.startswith(
+    if requested != "index:workspace" and not requested.startswith(
         ("index:", "dir:", "file:")
     ):
         candidate = f"index:{requested}"
@@ -3816,7 +3828,7 @@ def outline(
         children = _outline_children(
             conn, requested, max(1, min(int(depth), 4)), remaining
         )
-        result = {
+        return {
             "target": _target_ref(row, unit),
             "brief": str(row["brief"]),
             "labels": _json_or(row["labels"], []),
@@ -3828,7 +3840,6 @@ def outline(
                 "used": len(json.dumps(children)) // 4,
             },
         }
-        return result
     finally:
         conn.close()
 
@@ -3965,7 +3976,7 @@ def _parse_unified_diff(text: str) -> list[dict[str, Any]]:
             flush()
             rest = line[len("diff --git ") :]
             old_part, sep, new_part = rest.partition(" b/")
-            old_path = old_part[2:] if old_part.startswith("a/") else old_part
+            old_path = old_part.removeprefix("a/")
             new_path = new_part if sep else old_path
             current = {
                 "path": new_path,
@@ -4021,7 +4032,8 @@ def _parse_unified_diff(text: str) -> list[dict[str, Any]]:
                         "old_ranges": [],
                         "new_ranges": [],
                     }
-            assert current is not None
+            if current is None:
+                raise RuntimeError("diff header without current entry")
             old = _diff_git_path(line[4:])
             if old is None:
                 current["status"] = "added"
@@ -4322,7 +4334,7 @@ def _affected_mapping(
         ranges = change["new_ranges"]
         old_ranges = change["old_ranges"]
         matched: list[dict[str, Any]] = []
-        if change["whole_file"] or status == "added" or not ranges and not old_ranges:
+        if change["whole_file"] or status == "added" or (not ranges and not old_ranges):
             matched = list(path_symbols)
             if not change["whole_file"] and status != "added":
                 add_fallback("no_changed_lines")
@@ -4576,7 +4588,8 @@ def affected_tests(
         unattributed_ids = {
             symbol_id
             for symbol_id in test_ids
-            if not calls_by_caller.get(symbol_id) and symbol_id not in selected_ids
+            if not bool(calls_by_caller.get(symbol_id))
+            and symbol_id not in selected_ids
         }
         unattributed_rows = _affected_test_rows(
             symbols, unattributed_ids, "unattributed"

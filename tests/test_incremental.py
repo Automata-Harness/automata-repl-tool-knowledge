@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import override
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -15,8 +16,9 @@ import knowledge  # noqa: E402
 
 
 class IncrementalRefreshTests(unittest.TestCase):
+    @override
     def setUp(self) -> None:
-        self._cwd = os.getcwd()
+        self._cwd = str(Path.cwd())
         self._old_root = os.environ.pop("REPLEN_WORKSPACE_ROOT", None)
         self._tmp = tempfile.TemporaryDirectory(
             prefix="replen-knowledge-incremental-", dir="/tmp/opencode"
@@ -30,6 +32,7 @@ class IncrementalRefreshTests(unittest.TestCase):
         )
         os.chdir(self.workspace)
 
+    @override
     def tearDown(self) -> None:
         os.chdir(self._cwd)
         if self._old_root is not None:
