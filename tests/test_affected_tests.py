@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, cast, override
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -54,7 +54,7 @@ def use_value():
 """
 
 
-def _change(path: str, **extra: Any) -> dict[str, Any]:
+def _change(path: str, **extra: object) -> dict[str, Any]:
     change: dict[str, Any] = {
         "path": path,
         "old_path": None,
@@ -68,8 +68,9 @@ def _change(path: str, **extra: Any) -> dict[str, Any]:
 
 
 class AffectedTestsTests(unittest.TestCase):
+    @override
     def setUp(self) -> None:
-        self._cwd = os.getcwd()
+        self._cwd = str(Path.cwd())
         self._old_root = os.environ.pop("REPLEN_WORKSPACE_ROOT", None)
         self._tmp = tempfile.TemporaryDirectory(
             prefix="replen-affected-", dir="/tmp/opencode"
@@ -87,6 +88,7 @@ class AffectedTestsTests(unittest.TestCase):
         self.assertTrue(refreshed["ok"])
         self.assertGreaterEqual(refreshed["targets"], 1)
 
+    @override
     def tearDown(self) -> None:
         os.chdir(self._cwd)
         if self._old_root is not None:
@@ -307,7 +309,7 @@ class AffectedTestsTests(unittest.TestCase):
             json.dumps(first, sort_keys=True), json.dumps(second, sort_keys=True)
         )
         cases = [
-            ("no source", lambda: knowledge.affected_tests()),
+            ("no source", knowledge.affected_tests),
             (
                 "two sources",
                 lambda: knowledge.affected_tests(changes=changes, diff="x"),
@@ -333,7 +335,7 @@ class AffectedTestsTests(unittest.TestCase):
             (
                 "bad explain",
                 lambda: knowledge.affected_tests(
-                    changes=changes, explain=cast(Any, "yes")
+                    changes=changes, explain=cast("Any", "yes")
                 ),
             ),
             (
