@@ -3,10 +3,10 @@ name = "knowledge"
 namespace = "knowledge"
 version = "0.3.0"
 description = "Pointer-only workspace knowledge graph with a compact token-lean contract, report mode, calibrated closeness, deterministic labels, typed edges and incremental freshness."
-gitignore = [".automata/knowledge"]
+gitignore = [".replen/knowledge"]
 prompt = """
-### automata.knowledge
-Namespace: automata.knowledge
+### replen.knowledge
+Namespace: replen.knowledge
 Available tools: status, search, resolve_many, node, outline, refresh, affected_tests
 
 Purpose:
@@ -33,7 +33,7 @@ How to use:
   reports coverage, freshness, kinds, edges and revision. refresh(scope=None,
   paths=None) incrementally reindexes content-hash changes.
   affected_tests(changes=[...], diff=None, paths=None, depth=3, max_tests=500,
-  explain=False) accepts structured changes from automata.git.changes, unified diff text
+  explain=False) accepts structured changes from replen.git.changes, unified diff text
   or coarse workspace paths; returns changed_symbols, direct, transitive,
   changed_tests, added_tests, unattributed, unknown, fallback and envelope.
   Always run changed/added/unattributed tests and run the full suite when
@@ -44,7 +44,7 @@ Good practices:
 - Use report= for bug reports and read answers/guidance before further calls.
 - Rely on automatic incremental refresh; call refresh only to inspect counts
   or force a scan after a bulk change.
-- Use affected_tests after automata.git.changes to target a test run; pass changes or
+- Use affected_tests after replen.git.changes to target a test run; pass changes or
   diff, read fallback and unknown, and keep the full suite at the merge gate.
 - Use explain=True only when tracing which intermediate symbols were affected.
 
@@ -95,6 +95,6 @@ entry = "knowledge:affected_tests"
 description = "Return tests likely affected by a diff: mapped changed symbols, bounded reverse call-graph tests, changed/added/unattributed always-run tests, named blind spots and full-suite fallback. It is a subset for iteration; the merge gate runs the full suite."
 
 [permissions]
-filesystem = ["read:.", "write:.automata/knowledge"]
+filesystem = ["read:.", "write:.replen/knowledge"]
 network = false
 subprocess = false
